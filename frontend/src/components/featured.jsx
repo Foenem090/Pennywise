@@ -293,9 +293,9 @@ const Featured = () => {
                           }}
                         />
                         <div>
-                          <h5 className="font-bold text-gray-900 text-lg leading-snug group-hover:text-blue-600 transition-colors">
+                          <p className="font-bold text-gray-900 text-lg leading-snug group-hover:text-blue-600 transition-colors">
                             {coin.name}
-                          </h5>
+                          </p>
                           <span className="text-xs font-semibold text-gray-400 uppercase">
                             {coin.symbol}
                           </span>

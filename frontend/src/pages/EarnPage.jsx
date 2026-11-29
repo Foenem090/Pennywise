@@ -118,7 +118,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
               <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6">
                 <FaPercent size={22} />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Compounded Monthly</h3>
+              <p className="text-xl font-bold text-gray-900 mb-2">Compounded Monthly</p>
               <p className="text-sm text-gray-600 leading-relaxed">
                 Yield accrues daily and automatically pays out to your wallet or IRA account on the 1st of every month without lockup penalties.
               </p>
@@ -133,7 +133,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
               <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-6">
                 <FaShieldAlt size={22} />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">Custodial Insurance</h3>
+              <p className="text-xl font-bold text-gray-900 mb-2">Custodial Insurance</p>
               <p className="text-sm text-gray-600 leading-relaxed">
                 Retirement deposits are custodied by qualified institutional trust companies with up to $250M in comprehensive digital asset crime insurance.
               </p>
@@ -148,7 +148,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-6">
                 <FaCalendarCheck size={22} />
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-2">100% Tax-Advantaged</h3>
+              <p className="text-xl font-bold text-gray-900 mb-2">100% Tax-Advantaged</p>
               <p className="text-sm text-gray-600 leading-relaxed">
                 Earnings held in self-directed Roth IRAs grow completely tax-free upon qualified withdrawal, saving you thousands in capital gains.
               </p>
@@ -177,10 +177,14 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
             <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+              <label
+                htmlFor="earn-page-asset-select"
+                className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2"
+              >
                 Choose Staking Asset
               </label>
               <select
+                id="earn-page-asset-select"
                 value={selectedAsset}
                 onChange={(e) => setSelectedAsset(e.target.value)}
                 className="w-full px-4 py-3 bg-slate-50 border border-gray-300 font-semibold text-gray-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -194,12 +198,16 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+              <label
+                htmlFor="earn-page-deposit-amount"
+                className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2"
+              >
                 Deposit Balance (USD)
               </label>
               <div className="relative">
-                <span className="absolute left-4 top-3 text-gray-500 font-bold">$</span>
+                <span className="absolute left-4 top-3 text-gray-500 font-bold" aria-hidden="true">$</span>
                 <input
+                  id="earn-page-deposit-amount"
                   type="number"
                   min="100"
                   step="500"
@@ -239,7 +247,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
 
         {/* Rates Table */}
         <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-8 sm:p-10 mb-16">
-          <h3 className="text-xl font-bold text-gray-900 mb-6">Active APY Rates by Asset</h3>
+          <h2 className="text-xl font-bold text-gray-900 mb-6">Active APY Rates by Asset</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -280,7 +288,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
         {/* Newsletter CTA */}
         <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-8">
           <div>
-            <h3 className="text-2xl sm:text-3xl font-extrabold">Stay Ahead of APY Rate Changes</h3>
+            <h2 className="text-2xl sm:text-3xl font-extrabold">Stay Ahead of APY Rate Changes</h2>
             <p className="text-blue-100 text-sm sm:text-base mt-2 max-w-lg">
               Get notified when new assets become available for tax-free IRA staking and receive monthly rate forecast reports.
             </p>
@@ -292,6 +300,7 @@ const EarnPage = ({ onNotify, onOpenConnectModal }) => {
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Enter your email..."
               aria-label="Email address for APY rate updates"
+              autoComplete="email"
               required
               disabled={isSubmitting}
               className="px-4 py-3 rounded-xl bg-white text-gray-900 text-sm focus:outline-none focus:ring-2 focus:ring-white w-full sm:w-64 placeholder-gray-400"

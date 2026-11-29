@@ -19,7 +19,7 @@ const Footer = () => {
 
         {/* col 2: Navigation & Quick Links */}
         <div>
-          <h5 className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Explore</h5>
+          <p className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Explore</p>
           <div className="flex flex-col space-y-2.5 text-sm font-medium">
             <Link to="/" className="hover:text-blue-600 transition-colors duration-200">Home</Link>
             <Link to="/markets" className="hover:text-blue-600 transition-colors duration-200">Crypto Markets</Link>
@@ -30,7 +30,7 @@ const Footer = () => {
 
         {/* col 3: Support */}
         <div>
-          <h5 className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Support</h5>
+          <p className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Support</p>
           <div className="flex flex-col space-y-2.5 text-sm font-medium">
             <Link to="/support" className="hover:text-blue-600 transition-colors duration-200">Help Center</Link>
             <Link to="/contact" className="hover:text-blue-600 transition-colors duration-200">Advisor Rollover</Link>
@@ -41,7 +41,7 @@ const Footer = () => {
 
         {/* col 4: Company */}
         <div>
-          <h5 className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Company</h5>
+          <p className="font-bold text-gray-900 text-base mb-4 uppercase tracking-wider">Company</p>
           <div className="flex flex-col space-y-2.5 text-sm font-medium">
             <Link to="/about" className="hover:text-blue-600 transition-colors duration-200">About Penny Wise</Link>
             <Link to="/about#security" className="hover:text-blue-600 transition-colors duration-200">Security Architecture</Link>

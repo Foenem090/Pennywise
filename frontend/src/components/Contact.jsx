@@ -90,7 +90,7 @@ const Contact = ({ onNotify }) => {
                 <FaEnvelope size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-base">Dedicated IRA Support</h4>
+                <p className="font-bold text-gray-900 text-base">Dedicated IRA Support</p>
                 <p className="text-sm text-gray-500 mt-0.5">Direct line to our compliance & rollover advisors.</p>
                 <a href="mailto:support@pennywise.io" className="text-sm font-semibold text-blue-600 hover:underline mt-2 inline-block">
                   support@pennywise.io
@@ -103,7 +103,7 @@ const Contact = ({ onNotify }) => {
                 <FaClock size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-base">Rapid Response Time</h4>
+                <p className="font-bold text-gray-900 text-base">Rapid Response Time</p>
                 <p className="text-sm text-gray-500 mt-0.5">Guaranteed advisor response in under 24 business hours.</p>
                 <p className="text-xs font-semibold text-emerald-600 mt-2">Mon - Fri: 8:00 AM – 8:00 PM EST</p>
               </div>
@@ -114,7 +114,7 @@ const Contact = ({ onNotify }) => {
                 <FaShieldAlt size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-base">Institutional Custody</h4>
+                <p className="font-bold text-gray-900 text-base">Institutional Custody</p>
                 <p className="text-sm text-gray-500 mt-0.5">
                   100% cold-storage qualified custodian coverage on all self-directed retirement balances.
                 </p>
@@ -158,6 +158,7 @@ const Contact = ({ onNotify }) => {
                     value={formData.name}
                     onChange={handleChange}
                     placeholder="Jane Doe"
+                    autoComplete="name"
                     required
                     className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent text-gray-800 text-sm transition-all"
                   />
@@ -174,6 +175,7 @@ const Contact = ({ onNotify }) => {
                     value={formData.email}
                     onChange={handleChange}
                     placeholder="jane@example.com"
+                    autoComplete="email"
                     required
                     className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent text-gray-800 text-sm transition-all"
                   />

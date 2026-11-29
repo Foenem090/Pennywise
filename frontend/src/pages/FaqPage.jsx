@@ -208,7 +208,7 @@ const FaqPage = () => {
 
         {/* Bottom Contact Help */}
         <div className="text-center bg-blue-50 border border-blue-100 rounded-3xl p-8 sm:p-10">
-          <h3 className="text-xl font-bold text-gray-900">Still Have Questions?</h3>
+          <h2 className="text-xl font-bold text-gray-900">Still Have Questions?</h2>
           <p className="text-gray-600 text-sm sm:text-base mt-2 max-w-md mx-auto">
             Our qualified IRA specialists are available to answer any questions about your specific retirement accounts.
           </p>

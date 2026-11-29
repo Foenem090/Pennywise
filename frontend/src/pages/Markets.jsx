@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiSearch, FiArrowUpRight, FiArrowDown, FiTrendingUp, FiActivity, FiShield } from 'react-icons/fi';
+import { FiSearch, FiArrowUpRight, FiArrowDown, FiTrendingUp, FiActivity, FiShield, FiX } from 'react-icons/fi';
 import { apiService } from '../services/api';
 
 const fallbackCoins = [
@@ -50,6 +50,11 @@ const Markets = ({ onOpenConnectModal }) => {
     const q = e.target.value;
     setSearchQuery(q);
     applyFilters(q, activeTab);
+  };
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    applyFilters('', activeTab);
   };
 
   const handleTabChange = (tab) => {
@@ -156,7 +161,7 @@ const Markets = ({ onOpenConnectModal }) => {
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase">24h Market Status</p>
-              <h4 className="text-lg font-bold text-gray-900">Active Trading</h4>
+              <p className="text-lg font-bold text-gray-900">Active Trading</p>
               <p className="text-xs text-emerald-600 font-semibold mt-0.5">Real-time CoinGecko Feed</p>
             </div>
           </div>
@@ -167,7 +172,7 @@ const Markets = ({ onOpenConnectModal }) => {
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase">Qualified Custody</p>
-              <h4 className="text-lg font-bold text-gray-900">100% Cold Storage</h4>
+              <p className="text-lg font-bold text-gray-900">100% Cold Storage</p>
               <p className="text-xs text-gray-500 mt-0.5">SOC 2 Type II Certified</p>
             </div>
           </div>
@@ -178,7 +183,7 @@ const Markets = ({ onOpenConnectModal }) => {
             </div>
             <div>
               <p className="text-xs font-semibold text-gray-400 uppercase">Supported Currencies</p>
-              <h4 className="text-lg font-bold text-gray-900">{coins.length}+ Assets</h4>
+              <p className="text-lg font-bold text-gray-900">{coins.length}+ Assets</p>
               <p className="text-xs text-blue-600 font-semibold mt-0.5">Instant IRA Rollover</p>
             </div>
           </div>
@@ -197,8 +202,10 @@ const Markets = ({ onOpenConnectModal }) => {
             ].map((tab) => (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => handleTabChange(tab.id)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                aria-pressed={activeTab === tab.id}
+                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   activeTab === tab.id
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -211,14 +218,26 @@ const Markets = ({ onOpenConnectModal }) => {
 
           {/* Search Field */}
           <div className="relative w-full md:w-72">
-            <FiSearch className="absolute left-3.5 top-3 text-gray-400" size={16} />
+            <FiSearch className="absolute left-3.5 top-3 text-gray-400" size={16} aria-hidden="true" />
             <input
               type="text"
+              id="markets-search"
+              aria-label="Search cryptocurrency markets by name or symbol"
               value={searchQuery}
               onChange={handleSearch}
               placeholder="Search coin or symbol..."
-              className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all"
+              className={`w-full pl-9 ${searchQuery ? 'pr-9' : 'pr-4'} py-2 bg-slate-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-all`}
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-600 p-0.5 rounded-lg hover:bg-gray-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <FiX size={16} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
         </div>
@@ -261,7 +280,25 @@ const Markets = ({ onOpenConnectModal }) => {
                 ) : filteredCoins.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center text-gray-500 font-medium">
-                      No cryptocurrencies match your search for "{searchQuery}".
+                      <div role="status" aria-live="polite" className="space-y-3">
+                        <p>
+                          {searchQuery ? (
+                            <>No cryptocurrencies match your search for &ldquo;{searchQuery}&rdquo;.</>
+                          ) : (
+                            'No cryptocurrencies match the selected filter.'
+                          )}
+                        </p>
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            onClick={handleClearSearch}
+                            aria-label="Clear search"
+                            className="px-4 py-2 bg-blue-50 text-blue-600 rounded-xl text-xs font-semibold hover:bg-blue-100 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                          >
+                            Clear Search
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (

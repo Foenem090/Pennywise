@@ -98,7 +98,7 @@ const ContactPage = ({ onNotify }) => {
                 <FaPhoneAlt size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-lg">Toll-Free Phone</h4>
+                <p className="font-bold text-gray-900 text-lg">Toll-Free Phone</p>
                 <p className="text-sm text-gray-500 mt-0.5">Direct line to compliance & onboarding.</p>
                 <a href="tel:18007366994" className="text-base font-bold text-blue-600 hover:underline mt-2 inline-block">
                   1-800-736-6994 (800-PENNY-WISE)
@@ -112,7 +112,7 @@ const ContactPage = ({ onNotify }) => {
                 <FaEnvelope size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-lg">Advisor Email</h4>
+                <p className="font-bold text-gray-900 text-lg">Advisor Email</p>
                 <p className="text-sm text-gray-500 mt-0.5">Written estimates, fee schedules & transfer guides.</p>
                 <a href="mailto:support@pennywise.io" className="text-base font-bold text-emerald-600 hover:underline mt-2 inline-block">
                   support@pennywise.io
@@ -126,7 +126,7 @@ const ContactPage = ({ onNotify }) => {
                 <FaClock size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-lg">Hours of Operation</h4>
+                <p className="font-bold text-gray-900 text-lg">Hours of Operation</p>
                 <p className="text-sm text-gray-600 mt-1">Monday – Friday: 8:00 AM – 8:00 PM EST</p>
                 <p className="text-sm text-gray-600">Saturday: 9:00 AM – 4:00 PM EST</p>
                 <p className="text-xs font-semibold text-emerald-600 mt-2">Guaranteed response &lt; 24 business hours</p>
@@ -139,7 +139,7 @@ const ContactPage = ({ onNotify }) => {
                 <FaMapMarkerAlt size={20} />
               </div>
               <div>
-                <h4 className="font-bold text-gray-900 text-lg">Corporate Headquarters</h4>
+                <p className="font-bold text-gray-900 text-lg">Corporate Headquarters</p>
                 <p className="text-sm text-gray-600 mt-1">
                   Penny Wise Financial Technologies, Inc.<br />
                   100 Financial Center Blvd, Suite 1400<br />
@@ -152,7 +152,7 @@ const ContactPage = ({ onNotify }) => {
 
           {/* Inquiry Form (7 cols) */}
           <div className="lg:col-span-7 bg-white p-8 sm:p-12 rounded-3xl border border-gray-100 shadow-xl">
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">Request an IRA Rollover Consultation</h3>
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Request an IRA Rollover Consultation</h2>
             <p className="text-sm text-gray-500 mb-8">
               Fill out the details below. Our qualified retirement team will prepare a custom transfer analysis for you.
             </p>
@@ -189,6 +189,7 @@ const ContactPage = ({ onNotify }) => {
                     value={formData.name}
                     onChange={handleChange}
                     placeholder="Jane Doe"
+                    autoComplete="name"
                     required
                     className="w-full px-4 py-3 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
@@ -205,6 +206,7 @@ const ContactPage = ({ onNotify }) => {
                     value={formData.email}
                     onChange={handleChange}
                     placeholder="jane@example.com"
+                    autoComplete="email"
                     required
                     className="w-full px-4 py-3 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
@@ -223,6 +225,7 @@ const ContactPage = ({ onNotify }) => {
                     value={formData.phone}
                     onChange={handleChange}
                     placeholder="(555) 000-0000"
+                    autoComplete="tel"
                     className="w-full px-4 py-3 rounded-xl border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>

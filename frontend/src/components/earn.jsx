@@ -136,6 +136,7 @@ const Earn = ({ onNotify }) => {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email..."
                   aria-label="Email address for earn alerts"
+                  autoComplete="email"
                   disabled={isSubmitting}
                   required
                   className="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent text-gray-800 placeholder-gray-400 shadow-sm transition-all"
@@ -176,11 +177,15 @@ const Earn = ({ onNotify }) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-8">
               {/* Asset Select */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                <label
+                  htmlFor="earn-asset-select"
+                  className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2"
+                >
                   Select Crypto Asset
                 </label>
                 <div className="relative">
                   <select
+                    id="earn-asset-select"
                     value={selectedAsset}
                     onChange={(e) => setSelectedAsset(e.target.value)}
                     className="w-full px-4 py-3 bg-white rounded-xl border border-gray-300 font-semibold text-gray-800 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -196,12 +201,16 @@ const Earn = ({ onNotify }) => {
 
               {/* Deposit Amount */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
+                <label
+                  htmlFor="earn-deposit-amount"
+                  className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2"
+                >
                   Deposit Amount (USD)
                 </label>
                 <div className="relative">
-                  <span className="absolute left-4 top-3 text-gray-500 font-bold">$</span>
+                  <span className="absolute left-4 top-3 text-gray-500 font-bold" aria-hidden="true">$</span>
                   <input
+                    id="earn-deposit-amount"
                     type="number"
                     min="10"
                     step="50"
