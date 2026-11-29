@@ -197,11 +197,31 @@ const Featured = () => {
   };
 
   const formatPrice = (price) => {
-    if (price === undefined || price === null) return '$0.00';
-    if (price < 1) {
-      return `$${price.toFixed(4)}`;
+    if (price === undefined || price === null || !Number.isFinite(price)) return '$0';
+    if (price < 0.01) {
+      // Very small prices: up to 4 significant digits, no trailing zeros.
+      // Plain number format avoids USD's forced minimumFractionDigits: 2.
+      return '$' + new Intl.NumberFormat('en-US', {
+        maximumSignificantDigits: 4,
+      }).format(price);
     }
-    return `$${price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    if (price < 1) {
+      // Sub-dollar prices: up to 4 decimal places, no unnecessary trailing zeros
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 4,
+      }).format(price);
+    }
+    // Prices >= $1: show 2 decimal places only when a fractional part exists
+    const hasCents = price % 1 !== 0;
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: hasCents ? 2 : 0,
+      maximumFractionDigits: hasCents ? 2 : 0,
+    }).format(price);
   };
 
   return (
