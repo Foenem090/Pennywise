@@ -117,9 +117,9 @@ const AboutPage = () => {
             <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full text-xs font-semibold uppercase tracking-wider">
               Security Architecture
             </span>
-            <h3 className="text-2xl sm:text-4xl font-extrabold mt-3">
+            <h2 className="text-2xl sm:text-4xl font-extrabold mt-3">
               Institutional Cold Custody You Can Trust
-            </h3>
+            </h2>
             <p className="text-gray-400 text-sm sm:text-base mt-2">
               We partner with audited, regulated trust companies to deliver defense-in-depth asset protection.
             </p>
@@ -128,7 +128,7 @@ const AboutPage = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="p-6 bg-slate-800/80 rounded-2xl border border-slate-700">
               <FiLock className="text-emerald-400 text-2xl mb-4" />
-              <h4 className="font-bold text-base text-white">Air-Gapped Cold Vaults</h4>
+              <h3 className="font-bold text-base text-white">Air-Gapped Cold Vaults</h3>
               <p className="text-xs text-gray-400 mt-2 leading-relaxed">
                 Private key shards are created in secure enclaves inside geographically dispersed decommissioned military bunkers.
               </p>
@@ -136,7 +136,7 @@ const AboutPage = () => {
 
             <div className="p-6 bg-slate-800/80 rounded-2xl border border-slate-700">
               <FiShield className="text-blue-400 text-2xl mb-4" />
-              <h4 className="font-bold text-base text-white">Regulated Trust Custody</h4>
+              <h3 className="font-bold text-base text-white">Regulated Trust Custody</h3>
               <p className="text-xs text-gray-400 mt-2 leading-relaxed">
                 Qualified custodian oversight ensures assets remain your property under bankruptcy-remote legal structures.
               </p>
@@ -144,7 +144,7 @@ const AboutPage = () => {
 
             <div className="p-6 bg-slate-800/80 rounded-2xl border border-slate-700">
               <FiAward className="text-amber-400 text-2xl mb-4" />
-              <h4 className="font-bold text-base text-white">Comprehensive Insurance</h4>
+              <h3 className="font-bold text-base text-white">Comprehensive Insurance</h3>
               <p className="text-xs text-gray-400 mt-2 leading-relaxed">
                 Up to $250M in commercial crime, employee theft, and cyber incident protection placed through Lloyd's of London syndicates.
               </p>
@@ -154,7 +154,7 @@ const AboutPage = () => {
 
         {/* Call to Action */}
         <div className="text-center bg-white border border-gray-200 rounded-3xl p-10 sm:p-12 shadow-sm">
-          <h3 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Ready to Take Control of Your Crypto Retirement?</h3>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Ready to Take Control of Your Crypto Retirement?</h2>
           <p className="text-gray-600 text-sm sm:text-base mt-2 max-w-lg mx-auto">
             Open a Self-Directed Crypto IRA in under 10 minutes or speak with our rollover specialists today.
           </p>
