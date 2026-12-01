@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { FaEnvelope, FaPhoneAlt, FaMapMarkerAlt, FaClock, FaPaperPlane } from 'react-icons/fa';
 import { apiService } from '../services/api';
 import { extractApiErrorMessage } from '../utils/apiError';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const ContactPage = ({ onNotify }) => {
+  useDocumentTitle('Contact | Penny Wise');
   const [formData, setFormData] = useState({
     name: '',
     email: '',

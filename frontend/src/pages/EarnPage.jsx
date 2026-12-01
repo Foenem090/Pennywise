@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { FaCalculator, FaCoins, FaLock, FaShieldAlt, FaPercent, FaCalendarCheck } from 'react-icons/fa';
 import { apiService } from '../services/api';
 import { extractApiErrorMessage } from '../utils/apiError';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const DEFAULT_RATES = {
   USDC: 12.0,
@@ -15,6 +16,7 @@ const DEFAULT_RATES = {
 };
 
 const EarnPage = ({ onNotify, onOpenConnectModal }) => {
+  useDocumentTitle('Earn | Penny Wise');
   const [rates, setRates] = useState(DEFAULT_RATES);
   const [selectedAsset, setSelectedAsset] = useState('USDC');
   const [depositAmount, setDepositAmount] = useState('10000');

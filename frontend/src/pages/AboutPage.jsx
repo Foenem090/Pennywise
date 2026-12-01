@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { FiShield, FiTrendingUp, FiAward, FiCheckCircle, FiUsers, FiLock } from 'react-icons/fi';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const AboutPage = () => {
+  useDocumentTitle('About | Penny Wise');
   return (
     <div className="w-full bg-[#f5f8ff] min-h-screen py-10 md:py-16">
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6">

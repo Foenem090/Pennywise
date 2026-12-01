@@ -10,6 +10,7 @@ import {
   FiMessageSquare,
   FiChevronDown,
 } from 'react-icons/fi';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const SUPPORT_TOPICS = [
   {
@@ -197,6 +198,7 @@ const SUPPORT_TOPICS = [
 ];
 
 const SupportPage = () => {
+  useDocumentTitle('Support | Penny Wise');
   const [searchQuery, setSearchQuery] = useState('');
   const [openArticleIds, setOpenArticleIds] = useState(() => new Set());
 

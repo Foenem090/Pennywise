@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { FiAlertCircle, FiHome, FiArrowRight } from 'react-icons/fi';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const NotFoundPage = () => {
+  useDocumentTitle('Page Not Found | Penny Wise');
   return (
     <div className="w-full bg-[#f5f8ff] min-h-[70vh] flex items-center justify-center py-16 px-4">
       <div className="max-w-md w-full bg-white rounded-3xl border border-gray-100 shadow-xl p-8 sm:p-10 text-center">

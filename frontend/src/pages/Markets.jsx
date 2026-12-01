@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FiSearch, FiArrowUpRight, FiArrowDown, FiTrendingUp, FiActivity, FiShield, FiX } from 'react-icons/fi';
 import { apiService } from '../services/api';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const fallbackCoins = [
   { id: 'bitcoin', name: 'Bitcoin', symbol: 'btc', current_price: 64250, price_change_percentage_24h: 2.35, market_cap: 1265000000000, high_24h: 65100, low_24h: 63400, total_volume: 28400000000, market_cap_rank: 1, image: 'https://assets.coingecko.com/coins/images/1/large/bitcoin.png' },
@@ -14,6 +15,7 @@ const fallbackCoins = [
 ];
 
 const Markets = ({ onOpenConnectModal }) => {
+  useDocumentTitle('Markets | Penny Wise');
   const [coins, setCoins] = useState(fallbackCoins);
   const [filteredCoins, setFilteredCoins] = useState(fallbackCoins);
   const [isLoading, setIsLoading] = useState(true);
