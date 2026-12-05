@@ -1,9 +1,16 @@
 import React from 'react';
 import { FiShield, FiFileText, FiAlertTriangle, FiDollarSign } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const LegalPage = () => {
   useDocumentTitle('Legal | Penny Wise');
+  usePageMetadata({
+    title: 'Legal | Penny Wise',
+    description:
+      'Review informational cryptocurrency risk disclosures, non-guarantee notices, and illustrative fee and compliance summaries on Penny Wise.',
+    path: '/legal',
+  });
   return (
     <div className="w-full bg-[#f5f8ff] min-h-screen py-10 md:py-16">
       <div className="max-w-[1000px] mx-auto px-4 sm:px-6">

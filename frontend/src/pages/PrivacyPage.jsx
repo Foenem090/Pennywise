@@ -1,9 +1,16 @@
 import React from 'react';
 import { FiLock } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const PrivacyPage = () => {
   useDocumentTitle('Privacy Policy | Penny Wise');
+  usePageMetadata({
+    title: 'Privacy Policy | Penny Wise',
+    description:
+      'Read the Penny Wise Privacy Policy page outlining stated data collection, usage, security, and privacy contact disclosures.',
+    path: '/privacy',
+  });
   return (
     <div className="w-full bg-[#f5f8ff] min-h-screen py-10 md:py-16">
       <div className="max-w-[900px] mx-auto px-4 sm:px-6">

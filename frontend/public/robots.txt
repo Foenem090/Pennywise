@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pennywise-tawny-two.vercel.app/sitemap.xml

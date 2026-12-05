@@ -3,6 +3,7 @@ import { FaCalculator, FaCoins, FaLock, FaShieldAlt, FaPercent, FaCalendarCheck 
 import { apiService } from '../services/api';
 import { extractApiErrorMessage } from '../utils/apiError';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const DEFAULT_RATES = {
   USDC: 12.0,
@@ -17,6 +18,12 @@ const DEFAULT_RATES = {
 
 const EarnPage = ({ onNotify, onOpenConnectModal }) => {
   useDocumentTitle('Earn | Penny Wise');
+  usePageMetadata({
+    title: 'Earn | Penny Wise',
+    description:
+      "Calculate illustrative crypto return estimates by asset and deposit amount using Penny Wise's interactive APY calculator, reference rates table, and email alerts.",
+    path: '/earn',
+  });
   const [rates, setRates] = useState(DEFAULT_RATES);
   const [selectedAsset, setSelectedAsset] = useState('USDC');
   const [depositAmount, setDepositAmount] = useState('10000');

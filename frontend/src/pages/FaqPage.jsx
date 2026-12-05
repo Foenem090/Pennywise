@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FiChevronDown, FiChevronUp, FiSearch, FiHelpCircle } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const FAQ_DATA = [
   {
@@ -71,6 +72,12 @@ const FAQ_DATA = [
 
 const FaqPage = () => {
   useDocumentTitle('FAQ | Penny Wise');
+  usePageMetadata({
+    title: 'FAQ | Penny Wise',
+    description:
+      'Browse searchable frequently asked questions on crypto IRA concepts, 401(k) rollovers, tax reporting, security, yield rules, and fees.',
+    path: '/faq',
+  });
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openFaqIds, setOpenFaqIds] = useState(['rollover-401k-403b']); // First item open by default

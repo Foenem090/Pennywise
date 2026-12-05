@@ -3,9 +3,16 @@ import { FaEnvelope, FaPhoneAlt, FaMapMarkerAlt, FaClock, FaPaperPlane } from 'r
 import { apiService } from '../services/api';
 import { extractApiErrorMessage } from '../utils/apiError';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const ContactPage = ({ onNotify }) => {
   useDocumentTitle('Contact | Penny Wise');
+  usePageMetadata({
+    title: 'Contact | Penny Wise',
+    description:
+      'Submit a question or consultation inquiry to the Penny Wise team using the online contact form.',
+    path: '/contact',
+  });
   const [formData, setFormData] = useState({
     name: '',
     email: '',

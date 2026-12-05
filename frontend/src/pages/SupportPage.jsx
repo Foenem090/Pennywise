@@ -11,6 +11,7 @@ import {
   FiChevronDown,
 } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const SUPPORT_TOPICS = [
   {
@@ -199,6 +200,12 @@ const SUPPORT_TOPICS = [
 
 const SupportPage = () => {
   useDocumentTitle('Support | Penny Wise');
+  usePageMetadata({
+    title: 'Support | Penny Wise',
+    description:
+      'Search Penny Wise Help Center articles covering onboarding questions, IRA rollover concepts, custody security overviews, and yield topics.',
+    path: '/support',
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [openArticleIds, setOpenArticleIds] = useState(() => new Set());
 

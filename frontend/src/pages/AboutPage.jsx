@@ -2,9 +2,16 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { FiShield, FiTrendingUp, FiAward, FiCheckCircle, FiUsers, FiLock } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const AboutPage = () => {
   useDocumentTitle('About | Penny Wise');
+  usePageMetadata({
+    title: 'About | Penny Wise',
+    description:
+      'Read the Penny Wise overview page covering its stated mission, core principles, security architecture concepts, and contact link.',
+    path: '/about',
+  });
   return (
     <div className="w-full bg-[#f5f8ff] min-h-screen py-10 md:py-16">
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6">

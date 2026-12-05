@@ -1,9 +1,16 @@
 import React from 'react';
 import { FiFileText } from 'react-icons/fi';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { usePageMetadata } from '../hooks/usePageMetadata';
 
 const TermsPage = () => {
   useDocumentTitle('Terms of Service | Penny Wise');
+  usePageMetadata({
+    title: 'Terms of Service | Penny Wise',
+    description:
+      'Read the Penny Wise Terms of Service page outlining stated usage terms, eligibility notices, non-guarantee rate disclaimers, and liability limits.',
+    path: '/terms',
+  });
   return (
     <div className="w-full bg-[#f5f8ff] min-h-screen py-10 md:py-16">
       <div className="max-w-[900px] mx-auto px-4 sm:px-6">
