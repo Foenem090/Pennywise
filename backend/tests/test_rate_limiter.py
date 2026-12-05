@@ -1,5 +1,5 @@
 import time
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.testclient import TestClient
@@ -8,6 +8,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from app.database import get_db
 from app.main import app
 from app.models.contact import ContactInquiry
+from app.services.email_service import EmailResult
 from app.utils.rate_limiter import (
     InMemoryRateLimiter,
     contact_limiter,
@@ -271,8 +272,18 @@ def test_contact_records_client_ip_in_db(client, db_session):
     assert record.ip_address == "198.51.100.77"
 
 
-def test_newsletter_rate_limit_enforcement(client):
+def test_newsletter_rate_limit_enforcement(client, monkeypatch):
     """Newsletter route enforces limit of 10 requests per 60s per client IP."""
+    mock_result = EmailResult(success=True)
+    monkeypatch.setattr(
+        "app.routes.newsletter.send_newsletter_welcome",
+        AsyncMock(return_value=mock_result),
+    )
+    monkeypatch.setattr(
+        "app.routes.newsletter.send_newsletter_admin_notification",
+        AsyncMock(return_value=mock_result),
+    )
+
     submitting_client = TestClient(app, client=("198.51.100.30", 50000))
 
     # 10 requests succeed

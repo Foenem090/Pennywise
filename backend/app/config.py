@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Penny Wise API"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "development"
     DATABASE_URL: str = "sqlite:///./pennywise.db"
     DATABASE_URL_DIRECT: Optional[str] = None
 
@@ -66,6 +67,25 @@ class Settings(BaseSettings):
         if stripped.startswith("postgresql://"):
             return "postgresql+psycopg://" + stripped[len("postgresql://"):]
         return stripped
+
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def normalize_environment(cls, v: Optional[str]) -> str:
+        """Normalize deployment environment name safely (trim whitespace and lowercase)."""
+        if v is None:
+            return "development"
+        if isinstance(v, str):
+            normalized = v.strip().lower()
+            return normalized or "development"
+        raise ValueError("ENVIRONMENT must be a string.")
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT == "production"
+
+    @property
+    def docs_enabled(self) -> bool:
+        return not self.is_production
 
     @field_validator("DATABASE_URL", "DATABASE_URL_DIRECT", mode="before")
     @classmethod
