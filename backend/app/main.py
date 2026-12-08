@@ -5,7 +5,6 @@ from fastapi.responses import JSONResponse
 import logging
 
 from .config import Settings, settings
-from .database import init_db
 from .routes import api_router
 
 logging.basicConfig(level=logging.INFO)
@@ -14,10 +13,8 @@ logger = logging.getLogger("pennywise.api")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: initialize database tables
-    logger.info("Initializing Penny Wise Database...")
-    init_db()
-    logger.info("Database initialized successfully.")
+    # Startup: Alembic manages schema initialization and migrations; avoid runtime DDL at boot.
+    logger.info("Starting Penny Wise API...")
     yield
     # Shutdown
     logger.info("Shutting down Penny Wise API...")

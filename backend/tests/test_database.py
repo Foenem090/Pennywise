@@ -175,3 +175,103 @@ def test_incompatible_options_argument_remains_absent():
     """Ensure the rejected options startup argument (-c statement_timeout=...) is not in connect_args."""
     from app.database import connect_args
     assert "options" not in connect_args
+
+
+# ---------------------------------------------------------------------------
+# Application Startup & No Runtime Schema Initialization Tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+def test_app_startup_does_not_initialize_database_or_run_ddl(monkeypatch, environment):
+    """Startup in development and production must not invoke init_db(), create_all(), or DB I/O."""
+    from fastapi import status
+    from fastapi.testclient import TestClient
+    import app.database as database_module
+    import app.main as main_module
+    from app.database import Base
+
+    assert not hasattr(main_module, "init_db")
+
+    def fail_init_db():
+        raise AssertionError("init_db() must not run during application startup")
+
+    def fail_create_all(*args, **kwargs):
+        raise AssertionError("Base.metadata.create_all() must not run during application startup")
+
+    def fail_connect(*args, **kwargs):
+        raise AssertionError("engine.connect() must not run during application startup")
+
+    def fail_session_local(*args, **kwargs):
+        raise AssertionError("SessionLocal() must not run during application startup")
+
+    monkeypatch.setattr(database_module, "init_db", fail_init_db)
+    monkeypatch.setattr(Base.metadata, "create_all", fail_create_all)
+    monkeypatch.setattr(database_module.engine, "connect", fail_connect)
+    monkeypatch.setattr(database_module, "SessionLocal", fail_session_local)
+
+    isolated_app = main_module.create_app(Settings(_env_file=None, ENVIRONMENT=environment))
+    with TestClient(isolated_app) as tc:
+        live_res = tc.get("/api/v1/health")
+
+    assert live_res.status_code == status.HTTP_200_OK
+    assert live_res.json()["status"] == "healthy"
+
+
+@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize("failure_mode", ["connect", "session_acquisition"])
+def test_app_startup_succeeds_when_database_unavailable(monkeypatch, environment, failure_mode):
+    """Startup succeeds without DB access; liveness stays 200 and readiness returns sanitized 503."""
+    from fastapi import status
+    from fastapi.testclient import TestClient
+    from sqlalchemy.exc import OperationalError
+    import app.database as database_module
+    import app.main as main_module
+    from app.database import Base
+
+    leaked_dsn = "postgresql+psycopg://secret_user:secret_pass@unavailable.internal:5432/pennywise"
+
+    def fail_create_all(*args, **kwargs):
+        raise AssertionError("Base.metadata.create_all() must not run during application startup")
+
+    def unavailable_connect(*args, **kwargs):
+        raise OperationalError(
+            "CONNECT",
+            {},
+            Exception(f"could not connect to {leaked_dsn}"),
+        )
+
+    def unavailable_session_local(*args, **kwargs):
+        raise OperationalError(
+            "CONNECT",
+            {},
+            Exception(f"session acquisition failed for {leaked_dsn}"),
+        )
+
+    monkeypatch.setattr(Base.metadata, "create_all", fail_create_all)
+    monkeypatch.setattr(database_module.engine, "connect", unavailable_connect)
+    if failure_mode == "session_acquisition":
+        monkeypatch.setattr(database_module, "SessionLocal", unavailable_session_local)
+
+    isolated_app = main_module.create_app(Settings(_env_file=None, ENVIRONMENT=environment))
+    with TestClient(isolated_app) as tc:
+        live_res = tc.get("/api/v1/health")
+        ready_res = tc.get("/api/v1/health/ready")
+
+    assert live_res.status_code == status.HTTP_200_OK
+    assert live_res.json()["status"] == "healthy"
+
+    assert ready_res.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    ready_body = ready_res.json()
+    assert ready_body["status"] == "unavailable"
+    assert ready_body["database"] == "unavailable"
+
+    for forbidden in [
+        "secret_user",
+        "secret_pass",
+        "unavailable.internal",
+        "postgresql+psycopg",
+        "CONNECT",
+        "Traceback",
+    ]:
+        assert forbidden not in ready_res.text
