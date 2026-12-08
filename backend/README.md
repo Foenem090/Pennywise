@@ -16,19 +16,30 @@ FastAPI-powered REST backend providing cryptocurrency market data caching, yield
 - Dependencies listed in `requirements.txt`
 
 ### 2. Environment Configuration
-Copy `.env.example` to `.env`:
+Copy `.env.example` to `.env` inside the `backend/` directory:
 ```bash
 cp .env.example .env
 ```
 
-### 3. Run the Backend
+### 3. Database Setup & Migrations
+Penny Wise does not create database tables automatically at application startup. From the `backend/` directory, run Alembic migrations before starting the API:
+```bash
+cd backend  # if not already in backend/
+alembic upgrade head
+```
+- **Local development:** Defaults to SQLite (`sqlite:///./pennywise.db`) via your `.env` configuration.
+- **Production (Neon PostgreSQL):** Runtime application traffic uses the pooled `DATABASE_URL`, while Alembic migrations must run before or as part of deployment using the direct, unpooled `DATABASE_URL_DIRECT`.
+- See [MIGRATIONS.md](MIGRATIONS.md) for the full migration workflow and safety guidelines.
+
+### 4. Run the Backend
+From the `backend/` directory, start Uvicorn (`--reload` is for local development only):
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Interactive documentation is available at: `http://localhost:8000/docs`
 
-### 4. Running Tests
+### 5. Running Tests
 ```bash
 pytest
 ```

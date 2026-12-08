@@ -137,8 +137,7 @@ RESEND_API_KEY=re_your_api_key_here
 MAIL_FROM=hello@yourdomain.com
 ADMIN_EMAIL=admin@yourdomain.com
 ```
-> **PostgreSQL Migration:** To switch from SQLite to PostgreSQL, update `DATABASE_URL` in `backend/.env`:
-> `DATABASE_URL=postgresql://user:password@localhost:5432/pennywise_db`
+> **PostgreSQL & Migrations:** To configure PostgreSQL, set `DATABASE_URL` in `backend/.env` using the `postgresql+psycopg://` URL format (for example, `DATABASE_URL=postgresql+psycopg://user:password@localhost:5432/pennywise_db`). In production on Neon, runtime application traffic uses the pooled `DATABASE_URL`, whereas Alembic migrations use the direct, unpooled `DATABASE_URL_DIRECT`. Schema changes must be applied through Alembic rather than application startup; see [backend/MIGRATIONS.md](backend/MIGRATIONS.md).
 
 ### Frontend (`frontend/.env`)
 Copy `frontend/.env.example` to `frontend/.env`:
@@ -238,10 +237,14 @@ npm install
 ## 5. How to Run the Applications
 
 ### Starting the Backend
-Run from the root or `backend/` directory:
+Application startup does not create or migrate database tables automatically. Change into the `backend/` directory, run Alembic migrations, and start Uvicorn from that same directory (`--reload` is a local development option):
 ```bash
-python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
+cd backend
+alembic upgrade head
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
+Running both commands from `backend/` keeps `.env` loading and relative SQLite paths (`sqlite:///./pennywise.db`) aligned to the current working directory. For production deployments, apply migrations via `alembic upgrade head` using the direct, unpooled `DATABASE_URL_DIRECT` before or as part of deployment rather than relying on application startup (see [backend/MIGRATIONS.md](backend/MIGRATIONS.md)).
+
 - **API Base:** `http://127.0.0.1:8000/api/v1`
 - **Interactive Swagger Docs:** `http://127.0.0.1:8000/docs`
 - **ReDoc Documentation:** `http://127.0.0.1:8000/redoc`
