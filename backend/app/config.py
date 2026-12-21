@@ -1,7 +1,7 @@
 from typing import List, Optional, Union
 import json
 from urllib.parse import urlsplit
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
 
     # External APIs
     COINGECKO_API_BASE: str = "https://api.coingecko.com/api/v3"
+    COINGECKO_DEMO_API_KEY: Optional[SecretStr] = None
     CACHE_TTL_SECONDS: int = 60
     RATE_LIMIT_PER_MINUTE: int = 60
 
@@ -86,6 +87,25 @@ class Settings(BaseSettings):
     @property
     def docs_enabled(self) -> bool:
         return not self.is_production
+
+    @field_validator("COINGECKO_DEMO_API_KEY", mode="before")
+    @classmethod
+    def normalize_coingecko_demo_api_key(
+        cls, v: Optional[Union[str, SecretStr]]
+    ) -> Optional[SecretStr]:
+        """Trim surrounding whitespace and treat empty/whitespace-only Demo API keys as absent."""
+        if v is None:
+            return None
+        if isinstance(v, SecretStr):
+            raw = v.get_secret_value()
+        elif isinstance(v, str):
+            raw = v
+        else:
+            raise ValueError("COINGECKO_DEMO_API_KEY must be a string.")
+        stripped = raw.strip()
+        if not stripped:
+            return None
+        return SecretStr(stripped)
 
     @field_validator("DATABASE_URL", "DATABASE_URL_DIRECT", mode="before")
     @classmethod

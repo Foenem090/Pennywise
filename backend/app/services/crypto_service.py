@@ -8,12 +8,14 @@ from typing import Any, List, Optional
 import weakref
 
 import httpx
+from pydantic import SecretStr
 
 from ..config import settings
 from ..schemas.coin import CoinListResponse, CoinMarket
 
 logger = logging.getLogger("pennywise.crypto_service")
 
+COINGECKO_DEMO_API_KEY_HEADER = "x-cg-demo-api-key"
 COINGECKO_TIMEOUT = httpx.Timeout(connect=3.0, read=6.0, write=3.0, pool=3.0)
 # Hard ceiling covering both attempts + retry backoff, safely below the frontend's 15s timeout.
 COINGECKO_REFRESH_DEADLINE_SECONDS = 10.0
@@ -131,6 +133,20 @@ FALLBACK_COINS = [
         "total_volume": 350000000.0,
     },
 ]
+
+
+def _build_coingecko_headers() -> Optional[dict[str, str]]:
+    """Build CoinGecko Demo API auth header when a non-empty key is configured."""
+    raw_key = settings.COINGECKO_DEMO_API_KEY
+    if raw_key is None:
+        return None
+    api_key = raw_key.get_secret_value() if isinstance(raw_key, SecretStr) else raw_key
+    if not isinstance(api_key, str):
+        return None
+    cleaned = api_key.strip()
+    if not cleaned:
+        return None
+    return {COINGECKO_DEMO_API_KEY_HEADER: cleaned}
 
 
 def _clean_required_str(value: Any) -> Optional[str]:
@@ -325,6 +341,7 @@ class CryptoService:
         self,
         url: str,
         deadline_seconds: float,
+        headers: Optional[dict[str, str]] = None,
     ) -> Optional[List[CoinMarket]]:
         """Execute upstream requests and up to one transient retry inside the overall deadline."""
         max_attempts = 1 + MAX_TRANSIENT_RETRIES
@@ -335,7 +352,7 @@ class CryptoService:
             for attempt in range(max_attempts):
                 should_retry = False
                 try:
-                    response = await client.get(url)
+                    response = await client.get(url, headers=headers)
                 except httpx.TimeoutException as exc:
                     logger.warning(
                         "CoinGecko request timed out (%s, attempt %d/%d).",
@@ -419,12 +436,17 @@ class CryptoService:
             f"{settings.COINGECKO_API_BASE}/coins/markets"
             f"?vs_currency=usd&order=market_cap_desc&per_page={count}&page=1&sparkline=false"
         )
+        headers = _build_coingecko_headers()
         self._last_error_cooldown = None
         deadline_seconds = max(0.0, self._refresh_deadline_seconds)
 
         try:
             return await asyncio.wait_for(
-                self._fetch_markets_with_retries(url, deadline_seconds),
+                self._fetch_markets_with_retries(
+                    url,
+                    deadline_seconds,
+                    headers=headers,
+                ),
                 timeout=deadline_seconds,
             )
         except asyncio.CancelledError:

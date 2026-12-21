@@ -6,11 +6,13 @@ import logging
 import time
 
 import httpx
+from pydantic import SecretStr, ValidationError
 import pytest
 import respx
 
-from app.config import settings
+from app.config import Settings, settings
 from app.services.crypto_service import (
+    COINGECKO_DEMO_API_KEY_HEADER,
     COINGECKO_REFRESH_DEADLINE_SECONDS,
     COINGECKO_TIMEOUT,
     DEFAULT_RATE_LIMIT_COOLDOWN_SECONDS,
@@ -81,8 +83,9 @@ def _sample_market_payload():
 
 
 @pytest.fixture(autouse=True)
-def isolate_crypto_service_and_limiters():
-    """Reset shared CoinGecko cache/cooldown/locks and rate limiters around every test."""
+def isolate_crypto_service_and_limiters(monkeypatch):
+    """Reset shared CoinGecko cache/cooldown/locks, key setting, and limiters around every test."""
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", None)
     crypto_service.reset_state()
     coins_limiter.reset()
     search_limiter.reset()
@@ -780,4 +783,242 @@ async def test_concurrent_deadline_expiration_unblocks_waiters_and_enters_cooldo
     follow_up = await crypto_service.get_coins(limit=4)
     assert follow_up.source == "fallback"
     assert attempts == 1
+
+
+# ---------------------------------------------------------------------------
+# CoinGecko Demo API authentication tests
+# ---------------------------------------------------------------------------
+
+
+def test_coingecko_demo_api_key_settings_masking_and_normalization():
+    secret_key = "CG-synthetic-demo-key-123"
+
+    assert Settings(_env_file=None).COINGECKO_DEMO_API_KEY is None
+    assert Settings(_env_file=None, COINGECKO_DEMO_API_KEY="").COINGECKO_DEMO_API_KEY is None
+    assert (
+        Settings(_env_file=None, COINGECKO_DEMO_API_KEY="   \t\n  ").COINGECKO_DEMO_API_KEY
+        is None
+    )
+
+    configured = Settings(_env_file=None, COINGECKO_DEMO_API_KEY=f"  {secret_key}  ")
+    assert isinstance(configured.COINGECKO_DEMO_API_KEY, SecretStr)
+    assert configured.COINGECKO_DEMO_API_KEY.get_secret_value() == secret_key
+    assert secret_key not in repr(configured)
+    assert secret_key not in str(configured)
+    assert secret_key not in repr(configured.COINGECKO_DEMO_API_KEY)
+    assert secret_key not in str(configured.COINGECKO_DEMO_API_KEY)
+    assert secret_key not in str(configured.model_dump(mode="json"))
+
+    wrapped = Settings(
+        _env_file=None,
+        COINGECKO_DEMO_API_KEY=SecretStr(f"  {secret_key}  "),
+    )
+    assert wrapped.COINGECKO_DEMO_API_KEY is not None
+    assert wrapped.COINGECKO_DEMO_API_KEY.get_secret_value() == secret_key
+
+    with pytest.raises(ValidationError, match="COINGECKO_DEMO_API_KEY must be a string"):
+        Settings(_env_file=None, COINGECKO_DEMO_API_KEY=12345)
+
+
+@respx.mock
+def test_coingecko_sends_demo_api_key_in_header_only(client, monkeypatch):
+    secret_key = "CG-synthetic-demo-key-header"
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", secret_key)
+
+    route = respx.get(COINGECKO_MARKETS_URL).mock(
+        return_value=httpx.Response(200, json=_sample_market_payload())
+    )
+
+    res = client.get("/api/v1/coins")
+    assert res.status_code == 200
+    assert res.json()["source"] == "coingecko"
+    assert res.json()["cached"] is False
+    assert secret_key not in res.text
+    assert len(route.calls) == 1
+
+    request = route.calls[0].request
+    assert request.headers.get(COINGECKO_DEMO_API_KEY_HEADER) == secret_key
+    assert secret_key not in str(request.url)
+    assert "x_cg_demo_api_key" not in request.url.params
+    assert COINGECKO_DEMO_API_KEY_HEADER not in request.url.params
+
+
+@respx.mock
+def test_coingecko_trims_surrounding_whitespace_before_sending_key(client, monkeypatch):
+    secret_key = "CG-synthetic-trimmed-key"
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", f"  {secret_key}\t\n")
+
+    assert settings.COINGECKO_DEMO_API_KEY is not None
+    assert settings.COINGECKO_DEMO_API_KEY.get_secret_value() == secret_key
+
+    route = respx.get(COINGECKO_MARKETS_URL).mock(
+        return_value=httpx.Response(200, json=_sample_market_payload())
+    )
+
+    res = client.get("/api/v1/coins")
+    assert res.status_code == 200
+    assert res.json()["source"] == "coingecko"
+    assert len(route.calls) == 1
+    assert route.calls[0].request.headers.get(COINGECKO_DEMO_API_KEY_HEADER) == secret_key
+    assert secret_key not in str(route.calls[0].request.url)
+
+
+@respx.mock
+@pytest.mark.parametrize("raw_value", [None, "", "   ", "\t\n"])
+def test_coingecko_omits_auth_header_when_key_absent_or_blank(
+    client, monkeypatch, raw_value
+):
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", raw_value)
+    assert settings.COINGECKO_DEMO_API_KEY is None
+
+    route = respx.get(COINGECKO_MARKETS_URL).mock(
+        return_value=httpx.Response(200, json=_sample_market_payload())
+    )
+
+    res = client.get("/api/v1/coins")
+    assert res.status_code == 200
+    assert res.json()["source"] == "coingecko"
+    assert len(route.calls) == 1
+    assert COINGECKO_DEMO_API_KEY_HEADER not in route.calls[0].request.headers
+
+
+@respx.mock
+@pytest.mark.parametrize("status_code", [401, 403])
+def test_coingecko_auth_failures_do_not_retry_enter_cooldown_and_never_leak_key(
+    client, monkeypatch, caplog, status_code
+):
+    secret_key = "CG-synthetic-secret-auth-fail"
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", secret_key)
+
+    route = respx.get(COINGECKO_MARKETS_URL).mock(
+        return_value=httpx.Response(
+            status_code,
+            json={"error": f"unauthorized for {secret_key}"},
+        )
+    )
+
+    with (
+        _enable_logger_temporarily("pennywise.crypto_service"),
+        _enable_logger_temporarily("httpx"),
+    ):
+        with caplog.at_level(logging.DEBUG):
+            first = client.get("/api/v1/coins")
+            second = client.get("/api/v1/coins")
+
+    assert first.status_code == 200
+    assert first.json()["source"] == "fallback"
+    assert first.json()["cached"] is True
+    assert second.status_code == 200
+    assert second.json()["source"] == "fallback"
+    assert second.json()["cached"] is True
+    assert len(route.calls) == 1  # No retry on 401/403; cooldown blocks second request
+    assert route.calls[0].request.headers.get(COINGECKO_DEMO_API_KEY_HEADER) == secret_key
+
+    logged_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert f"HTTP {status_code}" in logged_text
+    assert secret_key not in logged_text
+    assert secret_key not in first.text
+    assert secret_key not in second.text
+    assert secret_key not in repr(settings)
+
+
+@respx.mock
+def test_coingecko_auth_failure_preserves_stale_cache_without_key_leakage(
+    client, monkeypatch, caplog
+):
+    secret_key = "CG-synthetic-secret-stale-401"
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", secret_key)
+
+    clock = [100.0]
+    monkeypatch.setattr(crypto_service, "_now", lambda: clock[0])
+
+    route = respx.get(COINGECKO_MARKETS_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=_sample_market_payload()),
+            httpx.Response(401, text=f"invalid key {secret_key}"),
+            httpx.Response(200, json=_sample_market_payload()),
+        ]
+    )
+
+    warm = client.get("/api/v1/coins")
+    assert warm.status_code == 200
+    assert warm.json()["source"] == "coingecko"
+    assert len(route.calls) == 1
+
+    # TTL expired -> 401 triggers no retry, preserves stale cache, enters cooldown
+    clock[0] = 165.0
+    with (
+        _enable_logger_temporarily("pennywise.crypto_service"),
+        _enable_logger_temporarily("httpx"),
+    ):
+        with caplog.at_level(logging.DEBUG):
+            degraded = client.get("/api/v1/coins")
+            during_cooldown = client.get("/api/v1/coins")
+
+    assert degraded.status_code == 200
+    assert degraded.json()["source"] == "stale_cache"
+    assert degraded.json()["cached"] is True
+    assert degraded.json()["coins"][0]["current_price"] == 95000.0
+    assert during_cooldown.json()["source"] == "stale_cache"
+    assert len(route.calls) == 2  # No retry and cooldown suppressed follow-up
+
+    # Past 30s failure cooldown -> recovers cleanly
+    clock[0] = 200.0
+    recovered = client.get("/api/v1/coins")
+    assert recovered.status_code == 200
+    assert recovered.json()["source"] == "coingecko"
+    assert len(route.calls) == 3
+
+    logged_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_key not in logged_text
+    assert secret_key not in degraded.text
+    assert secret_key not in during_cooldown.text
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "mock_outcome",
+    [
+        "connect_error",
+        "read_timeout",
+        "rate_limit",
+        "server_error",
+    ],
+)
+def test_coingecko_error_paths_never_leak_demo_api_key(
+    client, monkeypatch, caplog, mock_outcome
+):
+    secret_key = "CG-synthetic-secret-error-path"
+    monkeypatch.setattr(settings, "COINGECKO_DEMO_API_KEY", secret_key)
+
+    if mock_outcome == "connect_error":
+        mock_kwargs = {"side_effect": httpx.ConnectError(f"failed with {secret_key}")}
+    elif mock_outcome == "read_timeout":
+        mock_kwargs = {"side_effect": httpx.ReadTimeout(f"timeout with {secret_key}")}
+    elif mock_outcome == "rate_limit":
+        mock_kwargs = {
+            "return_value": httpx.Response(429, text=f"rate limited {secret_key}")
+        }
+    else:
+        mock_kwargs = {
+            "return_value": httpx.Response(503, text=f"server error {secret_key}")
+        }
+
+    respx.get(COINGECKO_MARKETS_URL).mock(**mock_kwargs)
+
+    with (
+        _enable_logger_temporarily("pennywise.crypto_service"),
+        _enable_logger_temporarily("httpx"),
+    ):
+        with caplog.at_level(logging.DEBUG):
+            res = client.get("/api/v1/coins")
+
+    assert res.status_code == 200
+    assert res.json()["source"] == "fallback"
+    assert res.json()["cached"] is True
+
+    logged_text = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_key not in logged_text
+    assert secret_key not in res.text
+    assert secret_key not in repr(settings)
 
