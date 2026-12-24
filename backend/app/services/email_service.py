@@ -14,18 +14,22 @@ Design principles
   inspect rather than raising — routes decide how to surface failures.
 """
 
+import asyncio
 import html
 import logging
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, Union
 
 import httpx
+from pydantic import SecretStr
 
 from ..config import settings
 
 logger = logging.getLogger(__name__)
 
 RESEND_API_URL = "https://api.resend.com/emails"
+RESEND_TIMEOUT = httpx.Timeout(connect=3.0, read=5.0, write=3.0, pool=3.0)
+RESEND_DISPATCH_DEADLINE_SECONDS = 8.0
 
 # ── Brand constants (kept in sync with Tailwind theme) ─────────────────────
 BRAND_BLUE = "#1a6fca"
@@ -45,6 +49,46 @@ class EmailResult:
     error: Optional[str] = None
 
 
+def _extract_secret_value(value: Optional[Union[str, SecretStr]]) -> Optional[str]:
+    """Safely extract and trim a configured secret without exposing SecretStr wrappers."""
+    if value is None:
+        return None
+    raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    return cleaned or None
+
+
+def _mask_email(email: str) -> str:
+    """Mask the local-part of an email address so operational logs avoid full recipient PII."""
+    if not isinstance(email, str):
+        return "***"
+    cleaned = email.strip()
+    local, sep, domain = cleaned.partition("@")
+    if not sep or not domain:
+        return "***"
+    masked_local = f"{local[0]}***" if len(local) > 1 else "*"
+    return f"{masked_local}@{domain}"
+
+
+async def _post_to_resend(
+    *,
+    payload: dict,
+    api_key: str,
+) -> httpx.Response:
+    """Execute a single non-retried POST to Resend with explicit HTTPX timeouts."""
+    async with httpx.AsyncClient(timeout=RESEND_TIMEOUT) as client:
+        return await client.post(
+            RESEND_API_URL,
+            json=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+        )
+
+
 # ── Core dispatch ──────────────────────────────────────────────────────────
 
 async def _dispatch(
@@ -57,62 +101,111 @@ async def _dispatch(
     """
     Send a single email via the Resend REST API.
 
-    Returns an EmailResult — never raises.  Callers must check .success.
+    Returns an EmailResult — never raises ordinary delivery errors. Callers must check .success.
     """
-    if not settings.RESEND_API_KEY:
+    masked_to = _mask_email(to)
+    api_key = _extract_secret_value(settings.RESEND_API_KEY)
+    if not api_key:
         logger.warning(
-            "RESEND_API_KEY is not configured. Email to %s was skipped.", to
+            "RESEND_API_KEY is not configured. Email to %s was skipped.", masked_to,
         )
         return EmailResult(success=False, error="Email service is not configured.")
 
-    if not settings.MAIL_FROM:
-        logger.warning("MAIL_FROM is not configured. Email to %s was skipped.", to)
+    mail_from = settings.MAIL_FROM.strip() if isinstance(settings.MAIL_FROM, str) else ""
+    if not mail_from:
+        logger.warning("MAIL_FROM is not configured. Email to %s was skipped.", masked_to)
         return EmailResult(success=False, error="Sender address is not configured.")
 
     payload = {
-        "from": settings.MAIL_FROM,
+        "from": mail_from,
         "to": [to],
         "subject": subject,
         "html": html_body,
         "text": text_body,
     }
+    deadline_seconds = max(0.0, RESEND_DISPATCH_DEADLINE_SECONDS)
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.post(
-                RESEND_API_URL,
-                json=payload,
-                headers={
-                    "Authorization": f"Bearer {settings.RESEND_API_KEY}",
-                    "Content-Type": "application/json",
-                },
-            )
+        # POST /emails is non-idempotent: execute at most once with zero automatic retries
+        # so ambiguous timeouts or upstream failures cannot dispatch duplicate emails.
+        response = await asyncio.wait_for(
+            _post_to_resend(payload=payload, api_key=api_key),
+            timeout=deadline_seconds,
+        )
 
         if response.status_code in (200, 201):
-            data = response.json()
-            message_id = data.get("id")
-            logger.info("Email delivered to %s — id=%s", to, message_id)
+            try:
+                data = response.json()
+            except (ValueError, TypeError):
+                logger.warning(
+                    "Resend API returned malformed JSON (HTTP %s) for email to %s.",
+                    response.status_code,
+                    masked_to,
+                )
+                return EmailResult(
+                    success=False,
+                    error="Email provider returned an invalid response.",
+                )
+
+            if not isinstance(data, dict):
+                logger.warning(
+                    "Resend API returned unexpected payload (%s, HTTP %s) for email to %s.",
+                    type(data).__name__,
+                    response.status_code,
+                    masked_to,
+                )
+                return EmailResult(
+                    success=False,
+                    error="Email provider returned an unexpected response.",
+                )
+
+            raw_id = data.get("id")
+            if not isinstance(raw_id, str) or not raw_id.strip():
+                logger.warning(
+                    "Resend API returned missing or invalid message ID (HTTP %s) for email to %s.",
+                    response.status_code,
+                    masked_to,
+                )
+                return EmailResult(
+                    success=False,
+                    error="Email provider returned an incomplete response.",
+                )
+
+            message_id = raw_id.strip()
+            logger.info("Email delivered to %s — id=%s", masked_to, message_id)
             return EmailResult(success=True, message_id=message_id)
 
-        # Resend returned a 4xx/5xx — log the status only, never the key
+        # Resend returned a non-200/201 status — log only status code and masked recipient.
         logger.error(
-            "Resend API returned %s for email to %s: %s",
+            "Resend API returned HTTP %s for email to %s.",
             response.status_code,
-            to,
-            response.text[:200],
+            masked_to,
         )
         return EmailResult(
             success=False,
             error=f"Email provider returned status {response.status_code}.",
         )
 
-    except httpx.TimeoutException:
-        logger.error("Resend API timed out sending to %s.", to)
+    except asyncio.CancelledError:
+        raise
+    except (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException) as exc:
+        logger.error(
+            "Resend API timed out (%s) sending to %s.",
+            type(exc).__name__,
+            masked_to,
+        )
         return EmailResult(success=False, error="Email delivery timed out.")
-    except httpx.RequestError as exc:
-        # exc.__class__.__name__ is safe; never log exc.args which may carry auth data
-        logger.error("Network error sending to %s: %s", to, exc.__class__.__name__)
+    except httpx.HTTPError as exc:
+        # Log only exception class name; never log exc.args which may carry auth/header details.
+        logger.error("Network error sending to %s: %s", masked_to, type(exc).__name__)
         return EmailResult(success=False, error="Network error during email delivery.")
+    except Exception as exc:
+        logger.error(
+            "Unexpected error sending to %s: %s",
+            masked_to,
+            type(exc).__name__,
+        )
+        return EmailResult(success=False, error="Unexpected error during email delivery.")
 
 
 # ── HTML template helpers ──────────────────────────────────────────────────
@@ -446,11 +539,12 @@ async def send_newsletter_welcome(email: str) -> EmailResult:
 
 async def send_newsletter_admin_notification(email: str) -> EmailResult:
     """Notify the administrator of a new newsletter subscription."""
-    if not settings.ADMIN_EMAIL:
+    admin_email = settings.ADMIN_EMAIL.strip() if isinstance(settings.ADMIN_EMAIL, str) else ""
+    if not admin_email:
         logger.warning("ADMIN_EMAIL not configured — skipping admin notification.")
         return EmailResult(success=False, error="Admin email not configured.")
     return await _dispatch(
-        to=settings.ADMIN_EMAIL,
+        to=admin_email,
         subject=f"[Penny Wise] New subscriber: {email}",
         html_body=_newsletter_admin_html(email),
         text_body=_newsletter_admin_text(email),
@@ -471,11 +565,12 @@ async def send_contact_admin_notification(
     name: str, email: str, message: str
 ) -> EmailResult:
     """Send a full contact inquiry notification to the administrator."""
-    if not settings.ADMIN_EMAIL:
+    admin_email = settings.ADMIN_EMAIL.strip() if isinstance(settings.ADMIN_EMAIL, str) else ""
+    if not admin_email:
         logger.warning("ADMIN_EMAIL not configured — skipping admin notification.")
         return EmailResult(success=False, error="Admin email not configured.")
     return await _dispatch(
-        to=settings.ADMIN_EMAIL,
+        to=admin_email,
         subject=f"[Penny Wise] New inquiry from {name}",
         html_body=_contact_admin_html(name, email, message),
         text_body=_contact_admin_text(name, email, message),

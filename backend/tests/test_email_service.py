@@ -11,13 +11,26 @@ The tests verify:
   - Contact route: DB record survives a failed email dispatch
 """
 
+import asyncio
+from contextlib import contextmanager
+import json
+import logging
+import time
+
+import httpx
+from pydantic import SecretStr, ValidationError
 import pytest
 import respx
 from httpx import Response as HttpxResponse
 
+from app.config import Settings
+from app.services import email_service as email_service_module
 from app.services.email_service import (
+    RESEND_DISPATCH_DEADLINE_SECONDS,
+    RESEND_TIMEOUT,
     EmailResult,
     _dispatch,
+    _mask_email,
     send_contact_acknowledgement,
     send_contact_admin_notification,
     send_newsletter_admin_notification,
@@ -49,6 +62,21 @@ def _patch_settings(
     monkeypatch.setattr(cfg_module.settings, "ADMIN_EMAIL", admin)
     if frontend_url is not None:
         monkeypatch.setattr(cfg_module.settings, "FRONTEND_URL", frontend_url)
+
+
+@contextmanager
+def _enable_logger_temporarily(logger_name: str):
+    """Temporarily un-disable a logger (e.g., after Alembic fileConfig) and restore state."""
+    target_logger = logging.getLogger(logger_name)
+    previous_disabled = target_logger.disabled
+    previous_propagate = target_logger.propagate
+    target_logger.disabled = False
+    target_logger.propagate = True
+    try:
+        yield target_logger
+    finally:
+        target_logger.disabled = previous_disabled
+        target_logger.propagate = previous_propagate
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -583,3 +611,410 @@ def test_cors_origins_via_environment_variable(monkeypatch):
     assert "https://render-deployed-frontend.onrender.com" in s.CORS_ORIGINS
     for local in ALL_LOCALHOST_ORIGINS:
         assert local not in s.CORS_ORIGINS
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 5. Email resilience, validation, security & settings hardening tests
+# ══════════════════════════════════════════════════════════════════════════
+
+
+def test_resend_timeouts_and_overall_deadline_configured():
+    assert RESEND_TIMEOUT.connect is not None and RESEND_TIMEOUT.connect > 0
+    assert RESEND_TIMEOUT.read is not None and RESEND_TIMEOUT.read > 0
+    assert RESEND_TIMEOUT.write is not None and RESEND_TIMEOUT.write > 0
+    assert RESEND_TIMEOUT.pool is not None and RESEND_TIMEOUT.pool > 0
+    assert 0 < RESEND_DISPATCH_DEADLINE_SECONDS <= 10.0
+
+
+def test_resend_settings_masking_and_whitespace_normalization():
+    secret_key = "re_synthetic_secret_key_123"
+
+    default_settings = Settings(_env_file=None)
+    assert default_settings.RESEND_API_KEY is None
+    assert default_settings.MAIL_FROM == "noreply@example.com"
+    assert default_settings.ADMIN_EMAIL is None
+
+    blank_settings = Settings(
+        _env_file=None,
+        RESEND_API_KEY="   \t\n ",
+        MAIL_FROM="   \t ",
+        ADMIN_EMAIL="   \n ",
+    )
+    assert blank_settings.RESEND_API_KEY is None
+    assert blank_settings.MAIL_FROM == ""
+    assert blank_settings.ADMIN_EMAIL is None
+
+    none_mail_from = Settings(_env_file=None, MAIL_FROM=None)
+    assert none_mail_from.MAIL_FROM == ""
+
+    configured = Settings(
+        _env_file=None,
+        RESEND_API_KEY=f"  {secret_key}\t",
+        MAIL_FROM="  sender@pennywise.test  ",
+        ADMIN_EMAIL="  admin@pennywise.test  ",
+    )
+    assert isinstance(configured.RESEND_API_KEY, SecretStr)
+    assert configured.RESEND_API_KEY.get_secret_value() == secret_key
+    assert configured.MAIL_FROM == "sender@pennywise.test"
+    assert configured.ADMIN_EMAIL == "admin@pennywise.test"
+    assert secret_key not in repr(configured)
+    assert secret_key not in str(configured)
+    assert secret_key not in repr(configured.RESEND_API_KEY)
+    assert secret_key not in str(configured.RESEND_API_KEY)
+    assert secret_key not in str(configured.model_dump(mode="json"))
+
+    wrapped = Settings(_env_file=None, RESEND_API_KEY=SecretStr(f"  {secret_key}  "))
+    assert wrapped.RESEND_API_KEY is not None
+    assert wrapped.RESEND_API_KEY.get_secret_value() == secret_key
+
+    with pytest.raises(ValidationError, match="RESEND_API_KEY must be a string"):
+        Settings(_env_file=None, RESEND_API_KEY=12345)
+    with pytest.raises(ValidationError, match="MAIL_FROM must be a string"):
+        Settings(_env_file=None, MAIL_FROM=12345)
+    with pytest.raises(ValidationError, match="ADMIN_EMAIL must be a string"):
+        Settings(_env_file=None, ADMIN_EMAIL=12345)
+
+
+def test_mask_email_hides_recipient_local_part():
+    assert _mask_email("alice.investor@example.com") == "a***@example.com"
+    assert _mask_email("x@example.com") == "*@example.com"
+    assert _mask_email("invalid-address") == "***"
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("status_code", [200, 201])
+async def test_dispatch_accepts_200_and_201_trims_key_and_masks_logs(
+    monkeypatch, caplog, status_code
+):
+    secret_key = "re_synthetic_trimmed_key"
+    recipient = "secret_recipient@example.com"
+    _patch_settings(
+        monkeypatch,
+        api_key=f"  {secret_key}  ",
+        mail_from="  sender@pennywise.test  ",
+    )
+    route = respx.post(RESEND_URL).mock(
+        return_value=HttpxResponse(status_code, json={"id": "  msg_valid_201  "})
+    )
+
+    with (
+        _enable_logger_temporarily("app.services.email_service"),
+        _enable_logger_temporarily("httpx"),
+    ):
+        with caplog.at_level(logging.DEBUG):
+            result = await _dispatch(
+                to=recipient,
+                subject="Test",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+            )
+
+    assert result.success is True
+    assert result.message_id == "msg_valid_201"
+    assert result.error is None
+    assert len(route.calls) == 1
+
+    sent_req = route.calls[0].request
+    assert sent_req.headers.get("Authorization") == f"Bearer {secret_key}"
+    assert secret_key not in str(sent_req.url)
+    assert json.loads(sent_req.content)["from"] == "sender@pennywise.test"
+
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_key not in logged
+    assert recipient not in logged
+    assert "secret_recipient" not in logged
+    assert "s***@example.com" in logged
+    assert "msg_valid_201" in logged
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("status_code", [200, 201])
+@pytest.mark.parametrize(
+    "response_kwargs",
+    [
+        {"content": b"<html>not-json</html>"},
+        {"content": b""},
+        {"json": ["msg_1"]},
+        {"json": None},
+        {"json": "msg_1"},
+        {"json": 123},
+        {"json": {}},
+        {"json": {"id": None}},
+        {"json": {"id": ""}},
+        {"json": {"id": "   "}},
+        {"json": {"id": 999}},
+    ],
+)
+async def test_dispatch_rejects_malformed_or_unexpected_2xx_payloads_without_retry(
+    monkeypatch, caplog, status_code, response_kwargs
+):
+    secret_key = "re_synthetic_malformed_2xx"
+    recipient = "victim_user@example.com"
+    _patch_settings(monkeypatch, api_key=secret_key)
+    route = respx.post(RESEND_URL).mock(
+        return_value=HttpxResponse(status_code, **response_kwargs)
+    )
+
+    with _enable_logger_temporarily("app.services.email_service"):
+        with caplog.at_level(logging.DEBUG):
+            result = await _dispatch(
+                to=recipient,
+                subject="Test",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+            )
+
+    assert result.success is False
+    assert result.message_id is None
+    assert result.error is not None
+    assert len(route.calls) == 1
+
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_key not in logged
+    assert secret_key not in result.error
+    assert recipient not in logged
+    assert "victim_user" not in logged
+    assert "not-json" not in logged
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("status_code", [401, 403, 429, 500, 503])
+async def test_dispatch_non_2xx_never_retries_and_sanitizes_logs_and_errors(
+    monkeypatch, caplog, status_code
+):
+    secret_key = "re_synthetic_http_fail_key"
+    raw_body_marker = "RAW_PROVIDER_DIAGNOSTIC_BODY_XYZ"
+    recipient = "private_lead@example.com"
+    _patch_settings(monkeypatch, api_key=secret_key)
+    route = respx.post(RESEND_URL).mock(
+        return_value=HttpxResponse(
+            status_code,
+            text=f"{raw_body_marker} secret={secret_key} to={recipient}",
+        )
+    )
+
+    with (
+        _enable_logger_temporarily("app.services.email_service"),
+        _enable_logger_temporarily("httpx"),
+    ):
+        with caplog.at_level(logging.DEBUG):
+            result = await _dispatch(
+                to=recipient,
+                subject="Test",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+            )
+
+    assert result.success is False
+    assert str(status_code) in result.error
+    assert len(route.calls) == 1
+
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    combined = f"{logged}\n{result.error}"
+    assert f"HTTP {status_code}" in logged
+    assert raw_body_marker not in combined
+    assert secret_key not in combined
+    assert recipient not in combined
+    assert "private_lead" not in combined
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    "exc_factory",
+    [
+        lambda m: httpx.ConnectError(f"DNS error with {m}"),
+        lambda m: httpx.ReadTimeout(f"Read timeout with {m}"),
+        lambda m: httpx.TimeoutException(f"Timeout with {m}"),
+        lambda m: httpx.DecodingError(f"Bad encoding with {m}"),
+        lambda m: RuntimeError(f"Unexpected runtime crash with {m}"),
+    ],
+)
+async def test_dispatch_network_and_unexpected_errors_never_raise_or_retry(
+    monkeypatch, caplog, exc_factory
+):
+    secret_key = "re_synthetic_network_fail_key"
+    secret_marker = "INTERNAL_EXC_MARKER_987"
+    recipient = "connect_victim@example.com"
+    _patch_settings(monkeypatch, api_key=secret_key)
+    route = respx.post(RESEND_URL).mock(side_effect=exc_factory(secret_marker))
+
+    with _enable_logger_temporarily("app.services.email_service"):
+        with caplog.at_level(logging.DEBUG):
+            result = await _dispatch(
+                to=recipient,
+                subject="Test",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+            )
+
+    assert result.success is False
+    assert result.message_id is None
+    assert result.error is not None
+    assert len(route.calls) == 1
+
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    combined = f"{logged}\n{result.error}"
+    assert secret_marker not in combined
+    assert secret_key not in combined
+    assert recipient not in combined
+    assert "connect_victim" not in combined
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_dispatch_overall_deadline_exceeded_returns_failure_without_retry(
+    monkeypatch, caplog
+):
+    secret_key = "re_synthetic_deadline_key"
+    recipient = "deadline_user@example.com"
+    _patch_settings(monkeypatch, api_key=secret_key)
+    monkeypatch.setattr(email_service_module, "RESEND_DISPATCH_DEADLINE_SECONDS", 0.05)
+
+    attempts = 0
+
+    async def stalled_resend(request):
+        nonlocal attempts
+        attempts += 1
+        await asyncio.sleep(1.0)
+        return HttpxResponse(200, json={"id": "too_late"})
+
+    respx.post(RESEND_URL).mock(side_effect=stalled_resend)
+
+    with _enable_logger_temporarily("app.services.email_service"):
+        with caplog.at_level(logging.WARNING):
+            started = time.monotonic()
+            result = await _dispatch(
+                to=recipient,
+                subject="Test",
+                html_body="<p>Hi</p>",
+                text_body="Hi",
+            )
+            elapsed = time.monotonic() - started
+
+    assert elapsed < 0.5
+    assert attempts == 1
+    assert result.success is False
+    assert "timed out" in result.error.lower()
+
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert secret_key not in logged
+    assert recipient not in logged
+    assert "deadline_user" not in logged
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_dispatch_propagates_cancellation_cleanly(monkeypatch):
+    _patch_settings(monkeypatch)
+    entered = asyncio.Event()
+
+    async def slow_resend(request):
+        entered.set()
+        await asyncio.sleep(5.0)
+        return HttpxResponse(200, json={"id": "never_returned"})
+
+    respx.post(RESEND_URL).mock(side_effect=slow_resend)
+
+    task = asyncio.create_task(
+        _dispatch(
+            to="cancel_user@example.com",
+            subject="Test",
+            html_body="<p>Hi</p>",
+            text_body="Hi",
+        )
+    )
+    await asyncio.wait_for(entered.wait(), timeout=1.0)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("blank_value", [None, "", "   ", "\t\n"])
+async def test_dispatch_and_admin_skip_cleanly_on_blank_config(
+    monkeypatch, caplog, blank_value
+):
+    recipient = "blank_config_user@example.com"
+    route = respx.post(RESEND_URL).mock(
+        return_value=HttpxResponse(200, json={"id": "unexpected_call"})
+    )
+
+    with _enable_logger_temporarily("app.services.email_service"):
+        with caplog.at_level(logging.WARNING):
+            _patch_settings(monkeypatch, api_key=blank_value)
+            res_no_key = await _dispatch(
+                to=recipient, subject="Test", html_body="<p>Hi</p>", text_body="Hi"
+            )
+            assert res_no_key.success is False
+            assert "not configured" in res_no_key.error.lower()
+
+            _patch_settings(monkeypatch, mail_from=blank_value or "")
+            res_no_from = await _dispatch(
+                to=recipient, subject="Test", html_body="<p>Hi</p>", text_body="Hi"
+            )
+            assert res_no_from.success is False
+            assert "not configured" in res_no_from.error.lower()
+
+            _patch_settings(monkeypatch, admin=blank_value)
+            res_admin_nl = await send_newsletter_admin_notification(recipient)
+            res_admin_contact = await send_contact_admin_notification(
+                "User", recipient, "Need help with IRA transfer."
+            )
+            assert res_admin_nl.success is False
+            assert res_admin_contact.success is False
+
+    assert len(route.calls) == 0
+    logged = "\n".join(rec.getMessage() for rec in caplog.records)
+    assert recipient not in logged
+    assert "blank_config_user" not in logged
+
+
+@respx.mock
+def test_routes_persist_db_records_even_when_resend_returns_malformed_200(
+    client, monkeypatch
+):
+    from app.utils.rate_limiter import contact_limiter, newsletter_limiter
+
+    contact_limiter.reset()
+    newsletter_limiter.reset()
+    _patch_settings(monkeypatch)
+    route = respx.post(RESEND_URL).mock(
+        return_value=HttpxResponse(200, content=b"not-valid-json")
+    )
+
+    try:
+        contact_res = client.post(
+            "/api/v1/contact",
+            json={
+                "name": "Malformed Resend",
+                "email": "malformed_contact@example.com",
+                "message": "Testing DB durability on malformed 200 JSON.",
+            },
+        )
+        assert contact_res.status_code == 201
+        assert contact_res.json()["email"] == "malformed_contact@example.com"
+
+        sub_res = client.post(
+            "/api/v1/newsletter/subscribe",
+            json={"email": "malformed_sub@example.com"},
+        )
+        assert sub_res.status_code == 201
+
+        dup_res = client.post(
+            "/api/v1/newsletter/subscribe",
+            json={"email": "malformed_sub@example.com"},
+        )
+        assert dup_res.status_code == 200
+        assert "already subscribed" in dup_res.json()["message"].lower()
+
+        # Two contact emails + two newsletter emails, with zero retries or duplicate sends
+        assert len(route.calls) == 4
+    finally:
+        contact_limiter.reset()
+        newsletter_limiter.reset()

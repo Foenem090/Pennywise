@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     }
 
     # Resend transactional email
-    RESEND_API_KEY: Optional[str] = None
+    RESEND_API_KEY: Optional[SecretStr] = None
     MAIL_FROM: str = "noreply@example.com"
     ADMIN_EMAIL: Optional[str] = None
 
@@ -88,12 +88,12 @@ class Settings(BaseSettings):
     def docs_enabled(self) -> bool:
         return not self.is_production
 
-    @field_validator("COINGECKO_DEMO_API_KEY", mode="before")
-    @classmethod
-    def normalize_coingecko_demo_api_key(
-        cls, v: Optional[Union[str, SecretStr]]
+    @staticmethod
+    def _normalize_optional_secret(
+        v: Optional[Union[str, SecretStr]],
+        field_name: str,
     ) -> Optional[SecretStr]:
-        """Trim surrounding whitespace and treat empty/whitespace-only Demo API keys as absent."""
+        """Trim surrounding whitespace and treat empty/whitespace-only secret values as absent."""
         if v is None:
             return None
         if isinstance(v, SecretStr):
@@ -101,11 +101,48 @@ class Settings(BaseSettings):
         elif isinstance(v, str):
             raw = v
         else:
-            raise ValueError("COINGECKO_DEMO_API_KEY must be a string.")
+            raise ValueError(f"{field_name} must be a string.")
         stripped = raw.strip()
         if not stripped:
             return None
         return SecretStr(stripped)
+
+    @field_validator("COINGECKO_DEMO_API_KEY", mode="before")
+    @classmethod
+    def normalize_coingecko_demo_api_key(
+        cls, v: Optional[Union[str, SecretStr]]
+    ) -> Optional[SecretStr]:
+        """Trim surrounding whitespace and treat empty/whitespace-only Demo API keys as absent."""
+        return cls._normalize_optional_secret(v, "COINGECKO_DEMO_API_KEY")
+
+    @field_validator("RESEND_API_KEY", mode="before")
+    @classmethod
+    def normalize_resend_api_key(
+        cls, v: Optional[Union[str, SecretStr]]
+    ) -> Optional[SecretStr]:
+        """Trim surrounding whitespace and treat empty/whitespace-only Resend keys as absent."""
+        return cls._normalize_optional_secret(v, "RESEND_API_KEY")
+
+    @field_validator("MAIL_FROM", mode="before")
+    @classmethod
+    def normalize_mail_from(cls, v: Optional[str]) -> str:
+        """Trim surrounding whitespace; treat None/blank MAIL_FROM as empty string so delivery skips."""
+        if v is None:
+            return ""
+        if isinstance(v, str):
+            return v.strip()
+        raise ValueError("MAIL_FROM must be a string.")
+
+    @field_validator("ADMIN_EMAIL", mode="before")
+    @classmethod
+    def normalize_admin_email(cls, v: Optional[str]) -> Optional[str]:
+        """Trim surrounding whitespace and treat empty/whitespace-only ADMIN_EMAIL as absent."""
+        if v is None:
+            return None
+        if isinstance(v, str):
+            stripped = v.strip()
+            return stripped or None
+        raise ValueError("ADMIN_EMAIL must be a string.")
 
     @field_validator("DATABASE_URL", "DATABASE_URL_DIRECT", mode="before")
     @classmethod
