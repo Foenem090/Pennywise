@@ -212,8 +212,35 @@ def test_proxy_headers_middleware_resolves_client_ip():
 # 4. Route Rate Limiting Integration Tests (Contact & Newsletter)
 # ============================================================================
 
-def test_contact_rate_limit_enforcement(client):
+def _mock_contact_emails(monkeypatch):
+    """Stub contact route email dispatchers so rate-limit timing is deterministic."""
+    mock_result = EmailResult(success=True)
+    monkeypatch.setattr(
+        "app.routes.contact.send_contact_acknowledgement",
+        AsyncMock(return_value=mock_result),
+    )
+    monkeypatch.setattr(
+        "app.routes.contact.send_contact_admin_notification",
+        AsyncMock(return_value=mock_result),
+    )
+
+
+def _mock_newsletter_emails(monkeypatch):
+    """Stub newsletter route email dispatchers so rate-limit timing is deterministic."""
+    mock_result = EmailResult(success=True)
+    monkeypatch.setattr(
+        "app.routes.newsletter.send_newsletter_welcome",
+        AsyncMock(return_value=mock_result),
+    )
+    monkeypatch.setattr(
+        "app.routes.newsletter.send_newsletter_admin_notification",
+        AsyncMock(return_value=mock_result),
+    )
+
+
+def test_contact_rate_limit_enforcement(client, monkeypatch):
     """Contact route enforces limit of 5 requests per 60s per client IP."""
+    _mock_contact_emails(monkeypatch)
     submitting_client = TestClient(app, client=("198.51.100.10", 50000))
 
     # 5 requests succeed
@@ -253,7 +280,8 @@ def test_contact_rate_limit_enforcement(client):
     assert res_other.status_code == status.HTTP_201_CREATED
 
 
-def test_contact_records_client_ip_in_db(client, db_session):
+def test_contact_records_client_ip_in_db(client, db_session, monkeypatch):
+    _mock_contact_emails(monkeypatch)
     submitting_client = TestClient(app, client=("198.51.100.77", 50000))
 
     res = submitting_client.post(
@@ -311,8 +339,10 @@ def test_newsletter_rate_limit_enforcement(client, monkeypatch):
     assert res_other.status_code == status.HTTP_201_CREATED
 
 
-def test_contact_and_newsletter_missing_client_address_safe(client):
+def test_contact_and_newsletter_missing_client_address_safe(client, monkeypatch):
     """When client IP is unresolvable or missing, requests proceed safely without crashing."""
+    _mock_contact_emails(monkeypatch)
+    _mock_newsletter_emails(monkeypatch)
     bare_client = TestClient(app, client=None)
     res_contact = bare_client.post(
         "/api/v1/contact",

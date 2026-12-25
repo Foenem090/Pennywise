@@ -7,6 +7,7 @@ from ..database import get_db
 from ..models.contact import ContactInquiry
 from ..schemas.contact import ContactInquiryRequest, ContactInquiryResponse
 from ..services.email_service import (
+    _mask_email,
     send_contact_acknowledgement,
     send_contact_admin_notification,
 )
@@ -55,7 +56,7 @@ async def submit_contact_inquiry(
     if not ack.success:
         logger.warning(
             "Acknowledgement email failed for contact inquiry id=%s (%s): %s",
-            inquiry.id, clean_email, ack.error,
+            inquiry.id, _mask_email(clean_email), ack.error,
         )
     if not admin.success:
         logger.warning(

@@ -277,10 +277,24 @@ class TestIndependentEndpointCounters:
 # 4. Existing contact and newsletter limits remain unchanged
 # ---------------------------------------------------------------------------
 
+def _mock_contact_emails(monkeypatch):
+    """Stub contact route email dispatchers so rate-limit timing is deterministic."""
+    mock_result = EmailResult(success=True)
+    monkeypatch.setattr(
+        "app.routes.contact.send_contact_acknowledgement",
+        AsyncMock(return_value=mock_result),
+    )
+    monkeypatch.setattr(
+        "app.routes.contact.send_contact_admin_notification",
+        AsyncMock(return_value=mock_result),
+    )
+
+
 class TestExistingLimitsUnchanged:
     """Contact (5/60s) and newsletter (10/60s) limits must not be altered."""
 
-    def test_contact_limit_still_5_per_60s(self):
+    def test_contact_limit_still_5_per_60s(self, monkeypatch):
+        _mock_contact_emails(monkeypatch)
         tc = _client_for("10.5.0.1")
         for i in range(5):
             res = tc.post(
@@ -328,8 +342,9 @@ class TestExistingLimitsUnchanged:
         )
         assert blocked.status_code == status.HTTP_429_TOO_MANY_REQUESTS
 
-    def test_coin_endpoints_do_not_consume_contact_quota(self):
+    def test_coin_endpoints_do_not_consume_contact_quota(self, monkeypatch):
         """Exhausting coin requests must not burn through the contact submission budget."""
+        _mock_contact_emails(monkeypatch)
         tc = _client_for("10.5.0.3")
         for _ in range(30):
             tc.get("/api/v1/coins")

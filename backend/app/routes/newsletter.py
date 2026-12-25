@@ -8,6 +8,7 @@ from ..database import get_db
 from ..models.newsletter import NewsletterSubscriber
 from ..schemas.newsletter import NewsletterResponse, NewsletterSubscribeRequest
 from ..services.email_service import (
+    _mask_email,
     send_newsletter_admin_notification,
     send_newsletter_welcome,
 )
@@ -80,12 +81,12 @@ async def subscribe_newsletter(
                 if not welcome.success:
                     logger.warning(
                         "Welcome email failed for reactivated subscriber %s: %s",
-                        clean_email, welcome.error,
+                        _mask_email(clean_email), welcome.error,
                     )
                 if not admin.success:
                     logger.warning(
                         "Admin notification failed for reactivated subscriber %s: %s",
-                        clean_email, admin.error,
+                        _mask_email(clean_email), admin.error,
                     )
 
                 return NewsletterResponse(
@@ -146,12 +147,12 @@ async def subscribe_newsletter(
     if not welcome.success:
         logger.warning(
             "Welcome email failed for new subscriber %s: %s",
-            clean_email, welcome.error,
+            _mask_email(clean_email), welcome.error,
         )
     if not admin.success:
         logger.warning(
             "Admin notification failed for new subscriber %s: %s",
-            clean_email, admin.error,
+            _mask_email(clean_email), admin.error,
         )
 
     return NewsletterResponse(
