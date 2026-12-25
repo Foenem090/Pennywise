@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+import logging
 from unittest.mock import AsyncMock
 import sqlite3
 
@@ -19,7 +21,37 @@ def reset_newsletter_rate_limiter():
     newsletter_limiter.reset()
 
 
-def test_subscribe_newsletter_success(client):
+@contextmanager
+def _enable_logger_temporarily(logger_name: str):
+    """Temporarily un-disable a logger (e.g., after Alembic fileConfig) and restore state."""
+    target_logger = logging.getLogger(logger_name)
+    previous_disabled = target_logger.disabled
+    previous_propagate = target_logger.propagate
+    target_logger.disabled = False
+    target_logger.propagate = True
+    try:
+        yield target_logger
+    finally:
+        target_logger.disabled = previous_disabled
+        target_logger.propagate = previous_propagate
+
+
+def _mock_newsletter_emails(
+    monkeypatch,
+    *,
+    welcome_result=None,
+    admin_result=None,
+):
+    """Mock newsletter route email dispatchers to avoid real Resend requests."""
+    mock_welcome = AsyncMock(return_value=welcome_result or EmailResult(success=True))
+    mock_admin = AsyncMock(return_value=admin_result or EmailResult(success=True))
+    monkeypatch.setattr("app.routes.newsletter.send_newsletter_welcome", mock_welcome)
+    monkeypatch.setattr("app.routes.newsletter.send_newsletter_admin_notification", mock_admin)
+    return mock_welcome, mock_admin
+
+
+def test_subscribe_newsletter_success(client, monkeypatch):
+    mock_welcome, mock_admin = _mock_newsletter_emails(monkeypatch)
     response = client.post(
         "/api/v1/newsletter/subscribe",
         json={"email": "crypto_investor@example.com"}
@@ -28,9 +60,12 @@ def test_subscribe_newsletter_success(client):
     data = response.json()
     assert data["email"] == "crypto_investor@example.com"
     assert "Thank you" in data["message"]
+    mock_welcome.assert_called_once_with("crypto_investor@example.com")
+    mock_admin.assert_called_once_with("crypto_investor@example.com")
 
 
-def test_subscribe_newsletter_duplicate(client):
+def test_subscribe_newsletter_duplicate(client, monkeypatch):
+    mock_welcome, mock_admin = _mock_newsletter_emails(monkeypatch)
     # First subscription
     client.post(
         "/api/v1/newsletter/subscribe",
@@ -44,6 +79,8 @@ def test_subscribe_newsletter_duplicate(client):
     assert response.status_code == 200
     data = response.json()
     assert "already subscribed" in data["message"]
+    mock_welcome.assert_called_once_with("duplicate_check@example.com")
+    mock_admin.assert_called_once_with("duplicate_check@example.com")
 
 
 def test_subscribe_newsletter_invalid_email(client):
@@ -219,3 +256,99 @@ def test_subscribe_newsletter_reactivation_success(client, db_session, monkeypat
     # Both email functions must be called exactly once
     mock_welcome.assert_called_once_with(email)
     mock_admin.assert_called_once_with(email)
+
+
+def test_newsletter_new_subscriber_email_failure_logs_masked_email(
+    client, db_session, monkeypatch, caplog
+):
+    """Welcome and admin failure warnings for a new subscriber must mask the email."""
+    _mock_newsletter_emails(
+        monkeypatch,
+        welcome_result=EmailResult(success=False, error="welcome outage"),
+        admin_result=EmailResult(success=False, error="admin outage"),
+    )
+
+    with _enable_logger_temporarily("app.routes.newsletter"):
+        with caplog.at_level(logging.WARNING, logger="app.routes.newsletter"):
+            response = client.post(
+                "/api/v1/newsletter/subscribe",
+                json={"email": "New.Subscriber@example.com"},
+            )
+
+    assert response.status_code == 201
+    subscriber_id = response.json()["id"]
+    saved_subscriber = (
+        db_session.query(NewsletterSubscriber)
+        .filter(NewsletterSubscriber.id == subscriber_id)
+        .first()
+    )
+    assert saved_subscriber is not None
+    assert saved_subscriber.email == "new.subscriber@example.com"
+    assert saved_subscriber.is_active is True
+
+    route_messages = [
+        rec.getMessage()
+        for rec in caplog.records
+        if rec.name == "app.routes.newsletter"
+    ]
+    assert len(route_messages) == 2
+    assert any(
+        "Welcome email failed for new subscriber n***@example.com" in msg
+        for msg in route_messages
+    )
+    assert any(
+        "Admin notification failed for new subscriber n***@example.com" in msg
+        for msg in route_messages
+    )
+    all_logged = "\n".join(rec.getMessage() for rec in caplog.records).lower()
+    assert "new.subscriber@example.com" not in all_logged
+    assert "new.subscriber" not in all_logged
+
+
+def test_newsletter_reactivation_email_failure_logs_masked_email(
+    client, db_session, monkeypatch, caplog
+):
+    """Welcome and admin failure warnings on reactivation must mask the email."""
+    email = "reactivate.lead@example.com"
+    sub = NewsletterSubscriber(email=email, is_active=False)
+    db_session.add(sub)
+    db_session.commit()
+
+    _mock_newsletter_emails(
+        monkeypatch,
+        welcome_result=EmailResult(success=False, error="welcome outage"),
+        admin_result=EmailResult(success=False, error="admin outage"),
+    )
+
+    with _enable_logger_temporarily("app.routes.newsletter"):
+        with caplog.at_level(logging.WARNING, logger="app.routes.newsletter"):
+            response = client.post(
+                "/api/v1/newsletter/subscribe",
+                json={"email": "Reactivate.Lead@example.com"},
+            )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "welcome back" in data["message"].lower()
+    assert "reactivated" in data["message"].lower()
+
+    db_session.refresh(sub)
+    assert sub.is_active is True
+
+    route_messages = [
+        rec.getMessage()
+        for rec in caplog.records
+        if rec.name == "app.routes.newsletter"
+    ]
+    assert len(route_messages) == 2
+    assert any(
+        "Welcome email failed for reactivated subscriber r***@example.com" in msg
+        for msg in route_messages
+    )
+    assert any(
+        "Admin notification failed for reactivated subscriber r***@example.com" in msg
+        for msg in route_messages
+    )
+    all_logged = "\n".join(rec.getMessage() for rec in caplog.records).lower()
+    assert "reactivate.lead@example.com" not in all_logged
+    assert "reactivate.lead" not in all_logged
